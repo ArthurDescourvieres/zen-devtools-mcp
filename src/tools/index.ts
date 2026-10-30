@@ -16,6 +16,9 @@ export {
   handleClosePage,
 } from './pages.js';
 
+// Zen tab organization tools
+export { listZenTabsTool, handleListZenTabs } from './zen-tabs.js';
+
 // Script evaluation tools
 export { evaluateScriptTool, handleEvaluateScript } from './script.js';
 
