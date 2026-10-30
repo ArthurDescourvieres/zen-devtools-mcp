@@ -149,19 +149,9 @@ export async function handleNavigatePage(args: unknown): Promise<McpToolResponse
     const { getFirefox } = await import('../index.js');
     const firefox = await getFirefox();
 
-    // Refresh tabs to get latest list
-    await firefox.refreshTabs();
-    const tabs = firefox.getTabs();
-    const selectedIdx = firefox.getSelectedTabIdx();
-    const page = tabs[selectedIdx];
-
-    if (!page) {
-      throw new Error('No page selected');
-    }
-
     await firefox.navigate(url);
 
-    return successResponse(`[${selectedIdx}] → ${url}`);
+    return successResponse(`→ ${url}`);
   } catch (error) {
     return errorResponse(error as Error);
   }

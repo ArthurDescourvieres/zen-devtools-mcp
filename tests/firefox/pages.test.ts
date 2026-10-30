@@ -140,6 +140,7 @@ describe('PageManagement', () => {
 
       const driver = {
         switchTo: switchToMock,
+        getWindowHandle: vi.fn().mockResolvedValue('handle-2'),
         getAllWindowHandles: getAllWindowHandlesMock,
       } as any;
 
@@ -169,6 +170,124 @@ describe('PageManagement', () => {
         url: MOZ_EXT_URL,
         wait: 'none',
       });
+    });
+
+    it('returns the index of the created tab even when it is not the last one', async () => {
+      const driver = {
+        switchTo: () => ({ newWindow: vi.fn().mockResolvedValue(undefined) }),
+        getWindowHandle: vi.fn().mockResolvedValue('new'),
+        getAllWindowHandles: vi.fn().mockResolvedValue(['first', 'new', 'last']),
+      } as any;
+      const setCurrentContextId = vi.fn();
+      const pages = new PageManagement(
+        driver,
+        vi.fn().mockReturnValue('new'),
+        setCurrentContextId,
+        vi.fn().mockResolvedValue({})
+      );
+
+      expect(await pages.createNewPage(HTTPS_URL)).toBe(1);
+      expect(setCurrentContextId).toHaveBeenCalledWith('new');
+    });
+  });
+
+  describe('refreshTabs', () => {
+    function createTabMocks() {
+      const switchTo = vi.fn();
+      const driver = {
+        switchTo,
+        getAllWindowHandles: vi.fn().mockResolvedValue(['a', 'b', 'lazy', 'blank']),
+        getWindowHandle: vi.fn().mockResolvedValue('b'),
+      } as any;
+      const sendBiDiCommand = vi.fn(async (method: string, params: Record<string, any>) => {
+        if (method === 'browsingContext.getTree') {
+          return {
+            contexts: [
+              { context: 'a', url: 'https://a.example/' },
+              { context: 'b', url: 'https://b.example/' },
+              { context: 'blank', url: 'about:blank' },
+            ],
+          };
+        }
+        if (params.target.context === 'b') {
+          throw new Error('script unavailable');
+        }
+        return { result: { type: 'string', value: 'Title A' } };
+      });
+      const pages = new PageManagement(driver, vi.fn(), vi.fn(), sendBiDiCommand);
+      return { pages, switchTo, sendBiDiCommand };
+    }
+
+    it('lists tabs without switching to any of them', async () => {
+      const { pages, switchTo } = createTabMocks();
+
+      await pages.refreshTabs();
+
+      expect(switchTo).not.toHaveBeenCalled();
+      expect(pages.getSelectedTabIdx()).toBe(1);
+      expect(pages.getTabs().map((tab) => tab.url)).toEqual([
+        'https://a.example/',
+        'https://b.example/',
+        'about:blank',
+        'about:blank',
+      ]);
+    });
+
+    it('does not run scripts in unloaded or blank tabs and tolerates script failures', async () => {
+      const { pages, sendBiDiCommand } = createTabMocks();
+
+      await pages.refreshTabs();
+
+      const evaluated = sendBiDiCommand.mock.calls
+        .filter(([method]) => method === 'script.evaluate')
+        .map(([, params]) => params.target.context);
+      expect(evaluated).toEqual(['a', 'b']);
+      expect(pages.getTabs().map((tab) => tab.title)).toEqual([
+        'Title A',
+        'Untitled',
+        'Untitled',
+        'Untitled',
+      ]);
+    });
+  });
+
+  describe('closeTab', () => {
+    function createCloseMocks(current: string) {
+      const window = vi.fn().mockResolvedValue(undefined);
+      const driver = {
+        switchTo: () => ({ window }),
+        getAllWindowHandles: vi
+          .fn()
+          .mockResolvedValueOnce(['a', 'b', 'c'])
+          .mockResolvedValueOnce(['a', 'c']),
+      } as any;
+      const setCurrentContextId = vi.fn();
+      const sendBiDiCommand = vi.fn().mockResolvedValue({});
+      const pages = new PageManagement(
+        driver,
+        vi.fn().mockReturnValue(current),
+        setCurrentContextId,
+        sendBiDiCommand
+      );
+      return { pages, window, setCurrentContextId, sendBiDiCommand };
+    }
+
+    it('closes a background tab without switching', async () => {
+      const { pages, window, sendBiDiCommand } = createCloseMocks('c');
+
+      await pages.closeTab(1);
+
+      expect(sendBiDiCommand).toHaveBeenCalledWith('browsingContext.close', { context: 'b' });
+      expect(window).not.toHaveBeenCalled();
+    });
+
+    it('moves to the neighbouring tab when the current tab is closed', async () => {
+      const { pages, window, setCurrentContextId } = createCloseMocks('b');
+
+      await pages.closeTab(1);
+
+      expect(window).toHaveBeenCalledWith('a');
+      expect(setCurrentContextId).toHaveBeenCalledWith('a');
     });
   });
 });

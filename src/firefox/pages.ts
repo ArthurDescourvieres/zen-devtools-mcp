@@ -130,32 +130,22 @@ export class PageManagement {
     try {
       const handles = await this.driver.getAllWindowHandles();
       const currentHandle = await this.driver.getWindowHandle();
+      const tree = await this.sendBiDiCommand('browsingContext.getTree', { maxDepth: 0 });
+      const urls = new Map<string, string>(
+        (tree.contexts ?? []).map((context: { context: string; url: string }) => [
+          context.context,
+          context.url,
+        ])
+      );
 
-      this.cachedTabs = [];
-      this.cachedSelectedIdx = 0;
-
-      for (let i = 0; i < handles.length; i++) {
-        const handle = handles[i]!;
-
-        // Switch to window to get its URL and title
-        await this.driver.switchTo().window(handle);
-        const url = await this.driver.getCurrentUrl();
-        const title = await this.driver.getTitle();
-
-        this.cachedTabs.push({
-          actor: handle,
-          title: title || 'Untitled',
-          url: url || 'about:blank',
-        });
-
-        // Track which tab is selected
-        if (handle === currentHandle) {
-          this.cachedSelectedIdx = i;
-        }
+      const tabs: Array<{ actor: string; title: string; url: string }> = [];
+      for (const handle of handles) {
+        const url = urls.get(handle) || 'about:blank';
+        tabs.push({ actor: handle, title: await this.readTitle(handle, url), url });
       }
 
-      // Switch back to the original window
-      await this.driver.switchTo().window(currentHandle);
+      this.cachedTabs = tabs;
+      this.cachedSelectedIdx = Math.max(handles.indexOf(currentHandle), 0);
     } catch (error) {
       log(`Error refreshing tabs: ${error instanceof Error ? error.message : String(error)}`);
       // Fallback to single tab
@@ -168,6 +158,26 @@ export class PageManagement {
         },
       ];
       this.cachedSelectedIdx = 0;
+    }
+  }
+
+  /**
+   * Read a tab title without activating the tab. Blank tabs are skipped so that
+   * tabs Zen has not loaded yet stay unloaded.
+   */
+  private async readTitle(contextId: string, url: string): Promise<string> {
+    if (url === 'about:blank') {
+      return 'Untitled';
+    }
+    try {
+      const response = await this.sendBiDiCommand('script.evaluate', {
+        expression: 'document.title',
+        target: { context: contextId },
+        awaitPromise: false,
+      });
+      return response.result?.value || 'Untitled';
+    } catch {
+      return 'Untitled';
     }
   }
 
@@ -188,9 +198,10 @@ export class PageManagement {
    */
   async createNewPage(url: string): Promise<number> {
     await this.driver.switchTo().newWindow('tab');
+    const handle = await this.driver.getWindowHandle();
     const handles = await this.driver.getAllWindowHandles();
-    const newIdx = handles.length - 1;
-    this.setCurrentContextId(handles[newIdx]!);
+    const newIdx = handles.indexOf(handle);
+    this.setCurrentContextId(handle);
     this.cachedSelectedIdx = newIdx;
     await this.navigate(url);
     return newIdx;
@@ -202,12 +213,14 @@ export class PageManagement {
   async closeTab(index: number): Promise<void> {
     const handles = await this.driver.getAllWindowHandles();
     if (index >= 0 && index < handles.length) {
-      await this.driver.switchTo().window(handles[index]!);
-      await this.driver.close();
+      const target = handles[index]!;
+      const wasCurrent = target === this.getCurrentContextId();
+      await this.sendBiDiCommand('browsingContext.close', { context: target });
       const remaining = await this.driver.getAllWindowHandles();
-      if (remaining.length > 0) {
-        await this.driver.switchTo().window(remaining[0]!);
-        this.setCurrentContextId(remaining[0]!);
+      if (wasCurrent && remaining.length > 0) {
+        const next = remaining[Math.max(index - 1, 0)]!;
+        await this.driver.switchTo().window(next);
+        this.setCurrentContextId(next);
       }
     }
   }
