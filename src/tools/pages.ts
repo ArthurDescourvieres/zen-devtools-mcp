@@ -15,6 +15,16 @@ export const listPagesTool = {
   },
 };
 
+export const selectUserTabTool = {
+  name: 'select_user_tab',
+  description:
+    'Select the tab the user is currently looking at and return its index, title and URL. Use first when the user refers to the page they are on. Does not change what the user sees.',
+  inputSchema: {
+    type: 'object',
+    properties: {},
+  },
+};
+
 export const newPageTool = {
   name: 'new_page',
   description: 'Open new tab at URL. Returns tab index.',
@@ -114,6 +124,25 @@ export async function handleListPages(_args: unknown): Promise<McpToolResponse> 
     const selectedIdx = firefox.getSelectedTabIdx();
 
     return successResponse(formatPageList(tabs, selectedIdx));
+  } catch (error) {
+    return errorResponse(error as Error);
+  }
+}
+
+export async function handleSelectUserTab(_args: unknown): Promise<McpToolResponse> {
+  try {
+    const { getFirefox } = await import('../index.js');
+    const firefox = await getFirefox();
+
+    const index = await firefox.selectVisibleTab();
+    if (index === -1) {
+      throw new Error(
+        'No visible tab found: Zen may be minimized, or showing a blank or internal page'
+      );
+    }
+
+    const tab = firefox.getTabs()[index];
+    return successResponse(`selected [${index}] ${tab?.title ?? 'Untitled'}\n${tab?.url ?? ''}`);
   } catch (error) {
     return errorResponse(error as Error);
   }

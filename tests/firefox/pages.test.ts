@@ -251,6 +251,82 @@ describe('PageManagement', () => {
     });
   });
 
+  describe('selectVisibleTab', () => {
+    function createVisibilityMocks(states: Record<string, string | Error>) {
+      const handles = Object.keys(states);
+      const window = vi.fn().mockResolvedValue(undefined);
+      const driver = {
+        switchTo: () => ({ window }),
+        getAllWindowHandles: vi.fn().mockResolvedValue(handles),
+        getWindowHandle: vi.fn().mockResolvedValue(handles[0]),
+      } as any;
+      const setCurrentContextId = vi.fn();
+      const sendBiDiCommand = vi.fn(async (method: string, params: Record<string, any>) => {
+        if (method === 'browsingContext.getTree') {
+          return {
+            contexts: handles.map((context) => ({
+              context,
+              url: context === 'blank' ? 'about:blank' : `https://${context}.example/`,
+            })),
+          };
+        }
+        if (params.expression === 'document.title') {
+          return { result: { value: params.target.context } };
+        }
+        const state = states[params.target.context];
+        if (state instanceof Error) {
+          throw state;
+        }
+        return { result: { type: 'string', value: state } };
+      });
+      const pages = new PageManagement(driver, vi.fn(), setCurrentContextId, sendBiDiCommand);
+      return { pages, window, setCurrentContextId, sendBiDiCommand };
+    }
+
+    it('selects the focused tab over a merely visible one', async () => {
+      const { pages, window, setCurrentContextId } = createVisibilityMocks({
+        a: 'hidden:false',
+        b: 'visible:false',
+        c: 'visible:true',
+      });
+
+      expect(await pages.selectVisibleTab()).toBe(2);
+      expect(window).toHaveBeenCalledTimes(1);
+      expect(window).toHaveBeenCalledWith('c');
+      expect(setCurrentContextId).toHaveBeenCalledWith('c');
+    });
+
+    it('selects a visible tab when Zen does not have focus', async () => {
+      const { pages } = createVisibilityMocks({ a: 'hidden:false', b: 'visible:false' });
+
+      expect(await pages.selectVisibleTab()).toBe(1);
+    });
+
+    it('returns -1 without switching when nothing is visible', async () => {
+      const { pages, window } = createVisibilityMocks({
+        a: 'hidden:false',
+        b: new Error('no script access'),
+      });
+
+      expect(await pages.selectVisibleTab()).toBe(-1);
+      expect(window).not.toHaveBeenCalled();
+    });
+
+    it('does not run scripts in blank tabs', async () => {
+      const { pages, sendBiDiCommand } = createVisibilityMocks({
+        blank: 'visible:true',
+        a: 'hidden:false',
+      });
+
+      await pages.selectVisibleTab();
+
+      const contexts = sendBiDiCommand.mock.calls
+        .filter(([method]) => method === 'script.evaluate')
+        .map(([, params]) => params.target.context);
+      expect(contexts).not.toContain('blank');
+    });
+  });
+
   describe('closeTab', () => {
     function createCloseMocks(current: string) {
       const window = vi.fn().mockResolvedValue(undefined);

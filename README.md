@@ -93,6 +93,7 @@ Then call tools like:
 
 - `list_pages`, `select_page`, `navigate_page`
 - `list_zen_tabs` (every tab by space and folder, including unloaded tabs, read from Zen's session file)
+- `select_user_tab` (select the tab the user is looking at)
 - `take_snapshot` then `click_by_uid` / `fill_by_uid`
 - `list_network_requests` (always-on capture), `get_network_request`
 - `screenshot_page`, `list_console_messages`

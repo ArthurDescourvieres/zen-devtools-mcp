@@ -302,6 +302,13 @@ export class FirefoxClient {
     return await this.pages.refreshTabs();
   }
 
+  async selectVisibleTab(): Promise<number> {
+    if (!this.pages) {
+      throw new Error('Not connected');
+    }
+    return await this.pages.selectVisibleTab();
+  }
+
   async selectTab(index: number): Promise<void> {
     if (!this.pages) {
       throw new Error('Not connected');

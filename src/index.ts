@@ -189,6 +189,7 @@ export async function run(
     ['select_page', tools.handleSelectPage],
     ['close_page', tools.handleClosePage],
     ['list_zen_tabs', tools.handleListZenTabs],
+    ['select_user_tab', tools.handleSelectUserTab],
 
     // Console
     ['list_console_messages', tools.handleListConsoleMessages],
@@ -272,6 +273,7 @@ export async function run(
     tools.selectPageTool,
     tools.closePageTool,
     tools.listZenTabsTool,
+    tools.selectUserTabTool,
 
     // Console
     tools.listConsoleMessagesTool,

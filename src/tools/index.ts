@@ -5,11 +5,13 @@
 // Pages tools
 export {
   listPagesTool,
+  selectUserTabTool,
   newPageTool,
   navigatePageTool,
   selectPageTool,
   closePageTool,
   handleListPages,
+  handleSelectUserTab,
   handleNewPage,
   handleNavigatePage,
   handleSelectPage,

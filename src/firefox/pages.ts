@@ -182,6 +182,48 @@ export class PageManagement {
   }
 
   /**
+   * Select the tab the user is looking at, preferring the focused one when several
+   * are visible (split view, multiple windows). Blank tabs are skipped like in readTitle.
+   * Returns its index, or -1 if no tab is visible.
+   */
+  async selectVisibleTab(): Promise<number> {
+    await this.refreshTabs();
+
+    let visibleIdx = -1;
+    for (const [index, tab] of this.cachedTabs.entries()) {
+      if (tab.url === 'about:blank') {
+        continue;
+      }
+      const state = await this.readVisibility(tab.actor);
+      if (state === 'visible:true') {
+        visibleIdx = index;
+        break;
+      }
+      if (state === 'visible:false' && visibleIdx === -1) {
+        visibleIdx = index;
+      }
+    }
+
+    if (visibleIdx !== -1) {
+      await this.selectTab(visibleIdx);
+    }
+    return visibleIdx;
+  }
+
+  private async readVisibility(contextId: string): Promise<string | null> {
+    try {
+      const response = await this.sendBiDiCommand('script.evaluate', {
+        expression: 'document.visibilityState + ":" + document.hasFocus()',
+        target: { context: contextId },
+        awaitPromise: false,
+      });
+      return response.result?.value ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Select tab by index
    */
   async selectTab(index: number): Promise<void> {
