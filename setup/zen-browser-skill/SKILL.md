@@ -23,7 +23,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\sk
 
 - **Vérification Cloudflare qui bloque :** ne jamais la cocher ni la contourner. Proposer `-Mode normal` pour que l'utilisateur la passe lui-même, puis repasser en `-Mode claude` quand il a fini.
 - Le script refuse s'il y a plusieurs fenêtres (`REFUSE`) et n'arrête jamais Zen de force (`ECHEC`) : transmettre le message à l'utilisateur, sans insister.
-- Repères du mode Claude : cadre orange autour de la fenêtre (`userChrome.css` du profil), icône orange sur le raccourci bureau.
+- Repère du mode Claude : icône orange sur le raccourci bureau.
 
 ## Le réflexe : regarder avant de répondre
 
