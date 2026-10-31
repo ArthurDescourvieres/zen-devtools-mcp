@@ -178,5 +178,6 @@ if ($sessionFile) {
 
 Write-Host ''
 Write-Host 'Done. Remaining manual steps:'
-Write-Host '  1. Keep using the normal Zen: Claude switches to the "Zen (Claude)" mode when it needs to.'
-Write-Host '  2. Start a new Claude chat: a running chat keeps its old MCP config.'
+Write-Host '  1. Close Zen, then open it with the "Zen (Claude)" desktop shortcut.'
+Write-Host '  2. Optional: right-click that shortcut and pin it to the taskbar, replacing the old Zen icon.'
+Write-Host '  3. Start a new Claude chat: a running chat keeps its old MCP config.'
