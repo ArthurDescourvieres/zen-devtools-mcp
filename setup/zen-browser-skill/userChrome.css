@@ -1,0 +1,4 @@
+/* Zen (Claude) : cadre orange quand le navigateur est pilotable (--marionette). */
+:root[remotecontrol="true"] #zen-main-app-wrapper {
+  border: 4px solid #F5724F !important;
+}

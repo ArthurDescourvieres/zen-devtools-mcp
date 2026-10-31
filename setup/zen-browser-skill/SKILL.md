@@ -9,6 +9,22 @@ description: Voit et pilote le vrai navigateur Zen de l'utilisateur (ce qu'il a 
 
 Le serveur est une copie locale corrigée : `{{REPO_PATH}}`, branche `fix/no-tab-cycling`, lancée depuis `dist/index.js`.
 
+## Basculer en mode Claude
+
+L'utilisateur navigue avec le **Zen normal** : le mode pilotable (`--marionette`) déclenche les vérifications Cloudflare, il n'est donc actif que le temps de ma tâche. Les deux modes partagent le même profil et ne peuvent pas tourner en même temps : basculer ferme Zen, puis le rouvre avec ses onglets.
+
+**Quand un outil renvoie `ECONNREFUSED 127.0.0.1:2828`**, basculer sans demander, puis relancer l'outil (le serveur se reconnecte seul) :
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\zen-browser\scripts\switch-zen.ps1" -Mode claude
+```
+
+- Prévenir en une phrase, dans le même message : « Je rouvre Zen en mode Claude ».
+- Ne pas basculer si la demande peut se traiter sans Zen.
+- Le script refuse s'il y a plusieurs fenêtres (`REFUSE`) et n'arrête jamais Zen de force (`ECHEC`) : transmettre le message à l'utilisateur, sans insister.
+- En fin de tâche, rester en mode Claude et le rappeler en une ligne : l'utilisateur peut encore avoir besoin de moi. Revenir au normal (`-Mode normal`) quand il le demande ou quand une vérification Cloudflare le bloque. Ne jamais cocher ni contourner cette vérification.
+- Repères du mode Claude : cadre orange autour de la fenêtre (`userChrome.css` du profil), icône orange sur le raccourci bureau. La barre des tâches garde l'icône de Zen.
+
 ## Le réflexe : regarder avant de répondre
 
 Quand l'utilisateur parle de ce qu'il voit (« je suis sur le site, je fais quoi ensuite ? »), **ne lui demande ni l'adresse, ni une capture, ni de décrire l'écran, et ne lui explique pas que tu as accès au navigateur.** Fais ceci, sans l'annoncer :
@@ -53,7 +69,7 @@ Si `take_snapshot` revient presque vide juste après l'ouverture, la page charge
 
 - **Tuer `geckodriver` ou le serveur Node.** Le 2026-10-30, Zen s'est fermé juste après un tel arrêt. La cause n'est pas établie, donc ne pas prendre le risque.
 - **Appeler `restart_zen`.** Il annonce « Zen closed » et n'apporte rien en mode `--connect-existing`.
-- **Fermer Zen ou ses onglets** sans demande. `close_page` uniquement sur un onglet que j'ai ouvert moi-même dans cette tâche.
+- **Fermer Zen ou ses onglets** sans demande, sauf via `switch-zen.ps1`. Pas de `Stop-Process`. `close_page` uniquement sur un onglet que j'ai ouvert moi-même dans cette tâche.
 - **Passer `--enable-privileged-context` ou ouvrir l'accès interne à Zen** sans décision explicite de l'utilisateur. Changer d'espace ou déplacer un onglet est hors périmètre pour cette raison.
 - **Lire `recovery.jsonlz4`** : il contient les cookies. `list_zen_tabs` lit uniquement `zen-sessions.jsonlz4`.
 
@@ -72,8 +88,9 @@ Demander confirmation avant d'envoyer un message, publier, supprimer, valider un
 
 | Symptôme | Cause | Quoi faire |
 |---|---|---|
-| `ECONNREFUSED 127.0.0.1:2828` | Zen fermé, ou ouvert avec le raccourci normal | Demander de lancer le raccourci bureau **« Zen (Claude) »** |
-| `Cannot read properties of undefined (reading 'replace')` | Zen lancé sans `--remote-debugging-port=9222` | Idem : fermer Zen et lancer ce raccourci |
+| `ECONNREFUSED 127.0.0.1:2828` | Zen fermé, ou ouvert avec le raccourci normal | Normal : voir « Basculer en mode Claude » |
+| `Cannot read properties of undefined (reading 'replace')` | Zen lancé sans `--remote-debugging-port=9222` | Demander de fermer Zen et de lancer le raccourci bureau **« Zen (Claude) »** |
+| Vérification Cloudflare sans fin | Mode Claude actif | `switch-zen.ps1 -Mode normal`, après avoir prévenu |
 | `list_pages` n'affiche que « Current Tab » | Même cause, ou onglet interne | Vérifier les ports 2828 et 9222 avec `Get-NetTCPConnection` |
 | Appel sans réponse pendant 60 s | Un autre serveur tient la connexion : une seule session à la fois | Demander de fermer l'autre session Claude |
 | `list_zen_tabs` absent | Serveur lancé avant la mise à jour de la config | Demander d'ouvrir une nouvelle session |

@@ -1,7 +1,8 @@
 # Sets up this fork on a Windows machine so Claude Code can drive the real Zen browser:
 # builds the server, registers it in Claude's user config, installs the zen-browser skill,
-# and creates a "Zen (Claude)" shortcut with the remote control ports open.
-# Safe to run again. Never touches the Zen profile.
+# creates a "Zen (Claude)" shortcut with the remote control ports open and adds an orange
+# frame to the Zen profile, shown only while those ports are open.
+# Safe to run again. In the Zen profile, only adds that frame to chrome\userChrome.css.
 # Kept ASCII-only because Windows PowerShell 5.1 reads BOM-less scripts as ANSI.
 
 param(
@@ -87,7 +88,7 @@ public static class ShortcutAumid {
   [ShortcutAumid]::Set($Path, $Aumid)
 }
 
-Write-Host '[1/5] Checking prerequisites'
+Write-Host '[1/6] Checking prerequisites'
 foreach ($tool in 'node', 'npm') {
   if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
     throw "$tool not found. Install Node.js, then run this script again."
@@ -104,9 +105,9 @@ if (-not $ZenPath -or -not (Test-Path $ZenPath)) {
 Write-Host "      Zen: $ZenPath"
 
 if ($SkipBuild) {
-  Write-Host '[2/5] Skipping build'
+  Write-Host '[2/6] Skipping build'
 } else {
-  Write-Host '[2/5] Building the server'
+  Write-Host '[2/6] Building the server'
   Push-Location $RepoPath
   try {
     & npm.cmd ci --no-audit --no-fund
@@ -122,25 +123,28 @@ if (-not (Test-Path $serverPath)) {
   throw "Server not built: $serverPath is missing."
 }
 
-Write-Host '[3/5] Registering zen-devtools in Claude config'
+Write-Host '[3/6] Registering zen-devtools in Claude config'
 & node (Join-Path $PSScriptRoot 'setup-claude-config.mjs') (Join-Path $HomeDir '.claude.json') ($serverPath -replace '\\', '/')
 if ($LASTEXITCODE -ne 0) { throw 'Could not update the Claude config' }
 
-Write-Host '[4/5] Installing the zen-browser skill'
+Write-Host '[4/6] Installing the zen-browser skill'
 $skillDir = Join-Path $HomeDir '.claude\skills\zen-browser'
 New-Item -ItemType Directory -Force $skillDir | Out-Null
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $template = [IO.File]::ReadAllText((Join-Path $RepoPath 'setup\zen-browser-skill\SKILL.md'), $utf8)
 [IO.File]::WriteAllText((Join-Path $skillDir 'SKILL.md'), $template.Replace('{{REPO_PATH}}', $RepoPath), $utf8)
+foreach ($folder in 'scripts', 'assets') {
+  Copy-Item (Join-Path $RepoPath "setup\zen-browser-skill\$folder") $skillDir -Recurse -Force
+}
 
-Write-Host '[5/5] Creating the "Zen (Claude)" shortcut'
+Write-Host '[5/6] Creating the "Zen (Claude)" shortcut'
 $shortcutPath = Join-Path $DesktopDir 'Zen (Claude).lnk'
 $wsh = New-Object -ComObject WScript.Shell
 $link = $wsh.CreateShortcut($shortcutPath)
 $link.TargetPath = $ZenPath
 $link.Arguments = $ShortcutArguments
 $link.WorkingDirectory = Split-Path $ZenPath
-$link.IconLocation = "$ZenPath,0"
+$link.IconLocation = "$(Join-Path $skillDir 'assets\zen-claude.ico'),0"
 $link.Save()
 
 $aumid = if ($zenShortcut) { Get-ShortcutAumid $zenShortcut } else { $null }
@@ -151,8 +155,28 @@ if ($aumid) {
   Write-Warning 'Zen taskbar ID not found: the shortcut may show as a second taskbar icon.'
 }
 
+Write-Host '[6/6] Adding the orange frame to the Zen profile'
+$sessionFile = Get-ChildItem (Join-Path $env:APPDATA 'zen\Profiles') -Recurse -Depth 1 -Filter 'zen-sessions.jsonlz4' -ErrorAction SilentlyContinue |
+  Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($sessionFile) {
+  $chromeDir = Join-Path $sessionFile.DirectoryName 'chrome'
+  New-Item -ItemType Directory -Force $chromeDir | Out-Null
+  $userChrome = Join-Path $chromeDir 'userChrome.css'
+  $existing = if (Test-Path $userChrome) { [IO.File]::ReadAllText($userChrome, $utf8) } else { '' }
+  if ($existing -notmatch 'remotecontrol') {
+    $frame = [IO.File]::ReadAllText((Join-Path $RepoPath 'setup\zen-browser-skill\userChrome.css'), $utf8)
+    [IO.File]::WriteAllText($userChrome, $existing + $frame, $utf8)
+  }
+  Write-Host "      Profile: $($sessionFile.DirectoryName)"
+  $prefs = Join-Path $sessionFile.DirectoryName 'prefs.js'
+  if (-not (Select-String -LiteralPath $prefs -SimpleMatch '"toolkit.legacyUserProfileCustomizations.stylesheets", true' -Quiet)) {
+    Write-Warning 'For the frame to show, set toolkit.legacyUserProfileCustomizations.stylesheets to true in about:config.'
+  }
+} else {
+  Write-Warning 'Zen profile not found: open Zen once, then run this script again to add the orange frame.'
+}
+
 Write-Host ''
 Write-Host 'Done. Remaining manual steps:'
-Write-Host '  1. Close Zen, then open it with the "Zen (Claude)" desktop shortcut.'
-Write-Host '  2. Optional: right-click that shortcut and pin it to the taskbar, replacing the old Zen icon.'
-Write-Host '  3. Start a new Claude chat: a running chat keeps its old MCP config.'
+Write-Host '  1. Keep using the normal Zen: Claude switches to the "Zen (Claude)" mode when it needs to.'
+Write-Host '  2. Start a new Claude chat: a running chat keeps its old MCP config.'
