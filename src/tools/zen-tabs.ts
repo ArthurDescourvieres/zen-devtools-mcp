@@ -99,8 +99,14 @@ export async function handleListZenTabs(args: unknown): Promise<McpToolResponse>
     const { getFirefox } = await import('../index.js');
     const firefox = await getFirefox();
 
-    const capabilities = await firefox.getDriver().getCapabilities();
-    const file = findZenSessionFile(capabilities.get('moz:profile') as string | undefined);
+    let profilePath: string | undefined;
+    try {
+      const capabilities = await firefox.getDriver().getCapabilities();
+      profilePath = capabilities.get('moz:profile') as string | undefined;
+    } catch {
+      profilePath = undefined;
+    }
+    const file = findZenSessionFile(profilePath);
     if (!file) {
       throw new Error('Zen session file not found');
     }

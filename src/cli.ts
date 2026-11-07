@@ -133,6 +133,12 @@ export const cliOptions = {
       'Connect to an already-running Zen instance via Marionette instead of launching a new one. Requires Zen to be running with marionette.enabled=true or launched with --marionette.',
     default: (process.env.CONNECT_EXISTING ?? 'false') === 'true',
   },
+  extension: {
+    type: 'boolean',
+    description:
+      'Drive Zen through the "Claude Bridge for Zen" extension instead of Marionette. Zen runs normally (no remote control), and the user can remove access per tab from the toolbar.',
+    default: (process.env.ZEN_EXTENSION ?? 'false') === 'true',
+  },
   marionettePort: {
     type: 'number',
     description: 'Marionette port to connect to when using --connect-existing (default: 2828)',
