@@ -177,3 +177,7 @@ docker-compose.override.yml
 # Test snapshots
 snapshot-*.txt
 temp/
+
+# web-ext signing (npm run sign:extension, or web-ext run from extension/)
+extension/.amo-upload-uuid
+extension/web-ext-artifacts/
