@@ -405,12 +405,32 @@ function connect(port) {
   socket.onerror = () => {};
 }
 
+// Zen delays each new WebSocket attempt to a port after failed ones (up to about a
+// minute), so a server that starts late would wait that long. A plain HTTP request is
+// never delayed: open the WebSocket only once a server answers on the port.
+const probing = new Set();
+
+async function probeAndConnect(port) {
+  if (probing.has(port)) {
+    return;
+  }
+  probing.add(port);
+  try {
+    await fetch(`http://127.0.0.1:${port}/`, { cache: 'no-store' });
+    connect(port);
+  } catch {
+    // Nothing listens on this port yet.
+  } finally {
+    probing.delete(port);
+  }
+}
+
 function connectAll() {
   for (const port of PORTS) {
     const socket = sockets.get(port);
     if (!socket || socket.readyState === WebSocket.CLOSED) {
       sockets.delete(port);
-      connect(port);
+      probeAndConnect(port);
     }
   }
 }

@@ -17,7 +17,7 @@ import { log, logError, logDebug, setupLogFile, flushLogs } from './utils/logger
 import { parsePrefs, defaultProfileDir } from './cli.js';
 import type { parseArguments } from './cli.js';
 import { ZenDevTools } from './firefox/index.js';
-import { ExtensionClient } from './extension/client.js';
+import { ExtensionClient, sharedBridge } from './extension/client.js';
 import type { FirefoxLaunchOptions } from './firefox/types.js';
 import * as tools from './tools/index.js';
 import type { McpToolResponse } from './types/common.js';
@@ -459,6 +459,11 @@ export async function run(
 
   log('Zen DevTools MCP server running on stdio');
   log('Ready to accept tool requests');
+
+  // Listen before the first tool call so the extension is already connected by then.
+  if (extensionMode) {
+    sharedBridge.listen().catch((error) => logError('Zen extension bridge', error));
+  }
 
   // Clean up the Marionette session so Zen accepts new connections.
   // Without this, the session stays locked after the MCP client disconnects.

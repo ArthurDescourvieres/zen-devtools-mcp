@@ -16,7 +16,14 @@ import type { SnapshotOptions } from '../firefox/snapshot/index.js';
 import type { FirefoxLaunchOptions } from '../firefox/types.js';
 import { ExtensionBridge } from './bridge.js';
 
-const CONNECT_TIMEOUT_MS = 6000;
+const CONNECT_TIMEOUT_MS = 10000;
+
+/**
+ * One bridge per server process. It starts listening when the server starts and
+ * keeps its port across clients, so a failed or reset connection never makes the
+ * extension look for the server again.
+ */
+export const sharedBridge = new ExtensionBridge();
 
 interface ExtensionTab {
   id: number;
@@ -57,7 +64,7 @@ function unsupported(feature: string): never {
 }
 
 export class ExtensionClient {
-  private bridge = new ExtensionBridge();
+  private bridge = sharedBridge;
   private tabs: TabEntry[] = [];
   private currentTabId: number | null = null;
   private snapshotId = 0;
@@ -71,7 +78,6 @@ export class ExtensionClient {
     const port = await this.bridge.listen();
     const connected = await this.bridge.waitForConnection(CONNECT_TIMEOUT_MS);
     if (!connected) {
-      await this.bridge.close();
       throw new Error(
         `The Zen extension did not connect (listening on port ${port}). Zen is closed, or the "Claude Bridge for Zen" extension is missing or disabled.`
       );
@@ -89,7 +95,9 @@ export class ExtensionClient {
   }
 
   async close(): Promise<void> {
-    await this.bridge.close();
+    this.tabs = [];
+    this.currentTabId = null;
+    this.uidMap.clear();
   }
 
   // ==========================================================================
