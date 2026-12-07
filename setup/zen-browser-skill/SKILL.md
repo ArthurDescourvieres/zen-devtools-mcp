@@ -7,23 +7,21 @@ description: Voit et pilote le vrai navigateur Zen de l'utilisateur (ce qu'il a 
 
 `zen-devtools` agit sur le **vrai navigateur** de l'utilisateur, avec ses sessions ouvertes. Traiter chaque action comme faite en son nom.
 
-Le serveur est une copie locale corrigée : `{{REPO_PATH}}`, branche `fix/no-tab-cycling`, lancée depuis `dist/index.js`.
+Le serveur est une copie locale corrigée : `{{REPO_PATH}}`, lancée depuis `dist/index.js --extension`.
 
-## Mode Claude par défaut
+## Connexion par l'extension
 
-L'utilisateur travaille **toujours en mode Claude** (raccourci « Zen (Claude) », `--marionette`), pour que je puisse agir sans couper son travail. Il ne repasse en normal que si une vérification Cloudflare le bloque. Les deux modes partagent le même profil et ne peuvent pas tourner en même temps : basculer ferme Zen, puis le rouvre avec ses onglets.
+Zen tourne **normalement**, sans contrôle à distance : le serveur passe par l'extension « Claude Bridge for Zen », installée dans son profil. Il n'y a plus de mode à basculer ni de raccourci spécial, et les sites ne détectent plus d'automatisation.
 
-**Quand un outil renvoie `ECONNREFUSED 127.0.0.1:2828`**, vérifier si Zen tourne (`Get-Process zen`) :
-- **Zen fermé :** le lancer sans demander, puis relancer l'outil (le serveur se reconnecte seul).
-- **Zen ouvert en mode normal :** l'utilisateur y est sans doute pour passer une vérification Cloudflare. Ne pas le fermer sans son accord : lui demander si je peux basculer.
+L'utilisateur garde la main onglet par onglet : le bouton de l'extension dans la barre d'outils (ou `Alt+Shift+C`) retire ou rend mon accès à l'onglet affiché, et ce choix survit aux redémarrages.
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\zen-browser\scripts\switch-zen.ps1" -Mode claude
-```
+**Quand un outil renvoie `The Zen extension did not connect`**, vérifier si Zen tourne (`Get-Process zen`) :
+- **Zen fermé :** le lancer sans demander (`Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Zen.lnk"`), puis relancer l'outil.
+- **Zen ouvert :** l'extension est absente ou désactivée. Demander à l'utilisateur de vérifier `about:addons`. Si elle disparaît à chaque fermeture de Zen, elle a été chargée comme module temporaire : lui faire passer `xpinstall.signatures.required` à `false` dans `about:config`, puis installer `{{REPO_PATH}}\dist\claude-bridge.xpi` depuis `about:addons` (roue dentée, « Installer un module depuis un fichier »). Ce réglage est le sien : ne pas le modifier à sa place.
 
-- **Vérification Cloudflare qui bloque :** ne jamais la cocher ni la contourner. Proposer `-Mode normal` pour que l'utilisateur la passe lui-même, puis repasser en `-Mode claude` quand il a fini.
-- Le script refuse s'il y a plusieurs fenêtres (`REFUSE`) et n'arrête jamais Zen de force (`ECHEC`) : transmettre le message à l'utilisateur, sans insister.
-- Repère du mode Claude : icône orange sur le raccourci bureau.
+**Quand un outil renvoie `ACCESS_REVOKED`**, l'utilisateur a retiré mon accès à cet onglet. Ne pas le contourner (pas de `new_page` sur la même adresse pour la lire quand même) : lui dire et, si besoin, lui demander de rendre l'accès.
+
+**Vérification Cloudflare ou captcha :** ne jamais la cocher ni la contourner. Demander à l'utilisateur de la passer lui-même, puis reprendre.
 
 ## Le réflexe : regarder avant de répondre
 
@@ -63,14 +61,15 @@ Pour tout le reste, agir directement, sans diagnostic préalable.
 
 Pour lire un onglet non chargé, ouvrir son adresse avec `new_page`. L'original reste intact.
 
+Hors de portée avec l'extension : console, réseau, profilage, scripts, boîtes de dialogue, envoi de fichiers et taille de fenêtre (ces outils n'existent pas dans ce mode), ainsi que les pages internes (`about:`, extensions, `addons.mozilla.org`).
+
 Si `take_snapshot` revient presque vide juste après l'ouverture, la page charge encore : réessayer une fois.
 
 ## Ne jamais faire
 
-- **Tuer `geckodriver` ou le serveur Node.** Le 2026-10-30, Zen s'est fermé juste après un tel arrêt. La cause n'est pas établie, donc ne pas prendre le risque.
-- **Appeler `restart_zen`.** Il annonce « Zen closed » et n'apporte rien en mode `--connect-existing`.
-- **Fermer Zen ou ses onglets** sans demande, y compris via `switch-zen.ps1`. Pas de `Stop-Process`. `close_page` uniquement sur un onglet que j'ai ouvert moi-même dans cette tâche.
-- **Passer `--enable-privileged-context` ou ouvrir l'accès interne à Zen** sans décision explicite de l'utilisateur. Changer d'espace ou déplacer un onglet est hors périmètre pour cette raison.
+- **Tuer le serveur Node.** Il appartient à une session Claude, peut-être une autre que la mienne.
+- **Fermer Zen ou ses onglets** sans demande. Pas de `Stop-Process`. `close_page` uniquement sur un onglet que j'ai ouvert moi-même avec `new_page` (l'extension refuse les autres).
+- **Repasser en Marionette (`--marionette`, `--connect-existing`, `--enable-privileged-context`)** sans décision explicite de l'utilisateur. Changer d'espace ou déplacer un onglet est hors périmètre pour cette raison.
 - **Lire `recovery.jsonlz4`** : il contient les cookies. `list_zen_tabs` lit uniquement `zen-sessions.jsonlz4`.
 
 ## Confirmer avant d'agir
@@ -88,11 +87,15 @@ Demander confirmation avant d'envoyer un message, publier, supprimer, valider un
 
 | Symptôme | Cause | Quoi faire |
 |---|---|---|
-| `ECONNREFUSED 127.0.0.1:2828` | Zen fermé, ou ouvert avec le raccourci normal | Voir « Mode Claude par défaut » |
-| `Cannot read properties of undefined (reading 'replace')` | Zen lancé sans `--remote-debugging-port=9222` | Demander de fermer Zen et de lancer le raccourci bureau **« Zen (Claude) »** |
-| Vérification Cloudflare sans fin | Mode Claude actif Proposer `switch-zen.ps1 -Mode normal`, puis revenir en `-Mode claude` |
-| `list_pages` n'affiche que « Current Tab » | Même cause, ou onglet interne | Vérifier les ports 2828 et 9222 avec `Get-NetTCPConnection` |
-| Appel sans réponse pendant 60 s | Un autre serveur tient la connexion : une seule session à la fois | Demander de fermer l'autre session Claude |
+| `The Zen extension did not connect` | Zen fermé, ou extension absente ou désactivée | Voir « Connexion par l'extension » |
+| `Zen extension disconnected` | Zen fermé ou extension rechargée pendant l'appel | Relancer l'outil une fois |
+| `ACCESS_REVOKED` | L'utilisateur a retiré l'accès à cet onglet | Le lui dire, sans contourner |
+| `This tab is not loaded yet` | Zen a déchargé l'onglet en arrière-plan | Ouvrir son adresse avec `new_page` |
+| `Cannot access this page` | Page interne (`about:`, extensions, AMO) | Le dire : hors de portée |
+| `No active tab found` | Zen réduit | Demander d'afficher Zen |
+| `... is not available through the Zen extension` | Outil réservé à Marionette | Le dire, sans proposer de repasser en Marionette |
+| `did not answer ... within 60 s` | Page figée ou boîte de dialogue ouverte | Demander à l'utilisateur de regarder l'onglet |
+| `All bridge ports (28282-28286) are in use` | Cinq sessions Claude utilisent déjà Zen | Demander d'en fermer une |
 | `list_zen_tabs` absent | Serveur lancé avant la mise à jour de la config | Demander d'ouvrir une nouvelle session |
 | Onglet récent absent de `list_zen_tabs` | Zen enregistre sa session avec du retard (24 s mesurées) | Attendre, ou utiliser `list_pages` |
 | `list_zen_tabs` : `Corrupt mozLz4 data` ou liste vide | Fichier en cours d'écriture, ou format modifié par une mise à jour de Zen | Réessayer une fois, puis se rabattre sur `list_pages` et le signaler |

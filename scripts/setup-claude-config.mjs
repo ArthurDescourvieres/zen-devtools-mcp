@@ -20,7 +20,7 @@ config.mcpServers = {
   'zen-devtools': {
     type: 'stdio',
     command: 'node',
-    args: [serverPath, '--connect-existing', '--marionette-port', '2828'],
+    args: [serverPath, '--extension'],
     env: {},
   },
 };
