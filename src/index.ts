@@ -17,6 +17,7 @@ import { log, logError, logDebug, setupLogFile, flushLogs } from './utils/logger
 import { parsePrefs, defaultProfileDir } from './cli.js';
 import type { parseArguments } from './cli.js';
 import { ZenDevTools } from './firefox/index.js';
+import { ExtensionClient, sharedBridge } from './extension/client.js';
 import type { FirefoxLaunchOptions } from './firefox/types.js';
 import * as tools from './tools/index.js';
 import type { McpToolResponse } from './types/common.js';
@@ -31,6 +32,29 @@ if (!major || major < 20) {
   console.error(`Node ${version} is not supported. Please use Node.js >=20.`);
   process.exit(1);
 }
+
+// Tools that work through the Zen extension (--extension mode).
+const EXTENSION_TOOLS = new Set([
+  'list_pages',
+  'new_page',
+  'navigate_page',
+  'select_page',
+  'close_page',
+  'list_zen_tabs',
+  'select_user_tab',
+  'take_snapshot',
+  'resolve_uid_to_selector',
+  'clear_snapshot',
+  'click_by_uid',
+  'hover_by_uid',
+  'fill_by_uid',
+  'drag_by_uid_to_uid',
+  'fill_form_by_uid',
+  'screenshot_page',
+  'screenshot_by_uid',
+  'navigate_history',
+  'get_zen_info',
+]);
 
 // Set by run() before the server starts; initialized to satisfy the type checker.
 export let args = {} as Args;
@@ -135,7 +159,9 @@ export async function getFirefox(): Promise<ZenDevTools> {
     };
   }
 
-  firefox = new ZenDevTools(options);
+  firefox = args.extension
+    ? (new ExtensionClient(options) as unknown as ZenDevTools)
+    : new ZenDevTools(options);
   try {
     await firefox.connect();
     log('Zen DevTools connection established');
@@ -348,6 +374,11 @@ export async function run(
       : []),
   ];
 
+  const extensionMode = args.extension;
+  const exposedTools = extensionMode
+    ? allTools.filter((tool) => EXTENSION_TOOLS.has(tool.name))
+    : allTools;
+
   log(`Starting ${SERVER_NAME} v${SERVER_VERSION}`);
   log(`Node.js ${version}`);
 
@@ -378,7 +409,7 @@ export async function run(
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     log('Listing available tools');
     return {
-      tools: allTools,
+      tools: exposedTools,
     };
   });
 
@@ -388,7 +419,7 @@ export async function run(
     log(`Executing tool: ${name}`);
 
     const handler = toolHandlers.get(name);
-    if (!handler) {
+    if (!handler || (extensionMode && !EXTENSION_TOOLS.has(name))) {
       throw new Error(`Unknown tool: ${name}`);
     }
 
@@ -428,6 +459,11 @@ export async function run(
 
   log('Zen DevTools MCP server running on stdio');
   log('Ready to accept tool requests');
+
+  // Listen before the first tool call so the extension is already connected by then.
+  if (extensionMode) {
+    sharedBridge.listen().catch((error) => logError('Zen extension bridge', error));
+  }
 
   // Clean up the Marionette session so Zen accepts new connections.
   // Without this, the session stays locked after the MCP client disconnects.

@@ -46,7 +46,9 @@
     "test:navigation": "node scripts/test-navigation.js",
     "test:privileged": "node scripts/test-privileged-context.js",
     "test:screenshot": "node scripts/test-screenshot.js",
-    "test:integration:win": "node scripts/run-integration-tests-windows.mjs"
+    "test:integration:win": "node scripts/run-integration-tests-windows.mjs",
+    "build:extension": "npm run build && node scripts/build-extension.mjs",
+    "sign:extension": "npm run build && node scripts/sign-extension.mjs"
   },
   "keywords": [
     "mcp",

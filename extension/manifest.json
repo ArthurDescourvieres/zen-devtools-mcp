@@ -1,0 +1,32 @@
+{
+  "manifest_version": 2,
+  "name": "Claude Bridge for Zen",
+  "version": "0.1.2",
+  "description": "Lets the local zen-devtools MCP server read and act on the tabs you allow, without remote control of the browser.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "claude-bridge@zen-devtools.local",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": ["tabs", "sessions", "<all_urls>"],
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": true
+  },
+  "browser_action": {
+    "default_icon": "icons/on.svg",
+    "default_title": "Claude",
+    "default_area": "navbar"
+  },
+  "commands": {
+    "toggle-access": {
+      "suggested_key": { "default": "Alt+Shift+C" },
+      "description": "Give or remove Claude access to the current tab"
+    }
+  },
+  "icons": {
+    "48": "icons/on.svg",
+    "96": "icons/on.svg"
+  }
+}
